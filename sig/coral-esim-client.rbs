@@ -1,0 +1,79 @@
+module CoralEsim
+  VERSION: String
+
+  def self.configure: () { (Config) -> void } -> void
+  def self.config: () -> Config
+  def self.valid_signature?: (String body, String? signature) -> bool
+
+  interface _TokenStore
+    def fetch: (String scope) { () -> [String, Integer] } -> String
+  end
+
+  class MemoryTokenStore
+    def fetch: (String scope) { () -> [String, Integer] } -> String
+  end
+
+  class Config
+    attr_accessor base_url: String?
+    attr_accessor client_id: String?
+    attr_accessor client_secret: String?
+    attr_accessor webhook_secret: String?
+    attr_accessor token_store: _TokenStore
+  end
+
+  class Error < StandardError
+  end
+
+  class ArgumentError < Error
+  end
+
+  class ApiError < Error
+    attr_reader response: untyped
+    attr_reader raw_body: untyped
+    attr_reader status: Integer
+    def initialize: (untyped response, ?String? message) -> void
+  end
+
+  class Operation
+  end
+
+  module Orders
+    type order = Hash[Symbol, untyped]
+
+    class Create < Operation
+      QUANTITY_RANGE: Range[Integer]
+      def call: (product_id: String, quantity: Integer, total_price: Integer | Float | BigDecimal) -> Dry::Monads::Result[order]
+      alias call! call
+    end
+
+    class Show < Operation
+      def call: (order_id: String) -> Dry::Monads::Result[order]
+      alias call! call
+    end
+
+    class Cancel < Operation
+      def call: (order_id: String, iccid: String) -> Dry::Monads::Result[order]
+      alias call! call
+    end
+  end
+
+  module Products
+    class Search < Operation
+      def call: (country_code: String) -> Dry::Monads::Result[Array[Product]]
+      alias call! call
+    end
+
+    class Product
+      def initialize: (Hash[Symbol, untyped] raw) -> void
+      attr_reader raw: Hash[Symbol, untyped]
+      attr_reader data_gb: BigDecimal?
+      attr_reader days: Integer?
+      def id: () -> String
+      def name: () -> String
+      def wholesale_price: (currency: String) -> BigDecimal?
+      def network_speed: () -> String?
+      def sms_supported?: () -> bool
+      def topup_enabled?: () -> bool
+    end
+  end
+end
