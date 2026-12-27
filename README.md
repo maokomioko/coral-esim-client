@@ -23,13 +23,13 @@ CoralEsim.configure do |config|
 end
 ```
 
-The client obtains an OAuth token on demand and caches it in memory per process. It stops reusing the token two minutes before expiry.
+The default [token store](lib/coral_esim/memory_token_store.rb) fetches an OAuth token on demand and caches it in memory per process. A token with two minutes or less to live is used only for the current request. Changing the base URL, client ID or secret requires a new token.
 
 ## Use cases
 
 ### Show plans available in Sweden
 
-Search fetches every page. Each product exposes the original `raw` data and helpers for common fields. `data_gb` is set for total-data plans, `days` for durations measured in days. A missing currency price returns `nil`.
+Search returns one array of products, fetching 50 at a time until a short page or the reported total. Each product exposes the original `raw` data. `data_gb` is set only for total-data plans and `days` only for durations measured in days. `wholesale_price` returns a `BigDecimal`, or `nil` if the requested currency is missing.
 
 ```ruby
 plans = CoralEsim::Products::Search.new.call!(country_code: 'SE').value!
@@ -44,7 +44,7 @@ end
 
 ### Buy a selected plan
 
-**This creates a real order on the production API.** Use the `plans` from the search above and set `CORAL_PRODUCT_ID` to the ID the buyer selected. Confirm the price before submitting. Quantity must be an integer from 1 to 10. Send the **total** in USD, not the unit price.
+**Check `CORAL_ESIM_BASE_URL` first. This places a real order if it points to production.** Use the `plans` from the search above and set `CORAL_PRODUCT_ID` to the ID the buyer selected. Confirm the price before submitting. Quantity must be an integer from 1 to 10. Send the **total** in USD, not the unit price.
 
 ```ruby
 product_id = ENV.fetch('CORAL_PRODUCT_ID')
@@ -60,7 +60,7 @@ order = CoralEsim::Orders::Create.new.call!(
 order_id = order.fetch(:order_id)
 ```
 
-Save `order_id` with the purchase. If the request times out, Coral may already have accepted it. Reconcile the purchase before submitting again. The client does not automatically retry order creation or cancellation.
+Save `order_id` with the purchase. If the request times out, Coral may already have accepted it. Reconcile the purchase before submitting again.
 
 ### Check whether the eSIMs are ready
 
@@ -102,7 +102,7 @@ Reject an invalid signature or malformed JSON. Deduplicate verified events by `:
 
 ## Handle failures
 
-`call` returns a `Dry::Monads::Result`. `call!` raises on failure and still returns a `Success` on success, so use `.value!` to unwrap it. Order responses are hashes with symbol keys.
+`call` wraps `CoralEsim::Error` and `Faraday::Error` in a `Failure`. Other exceptions propagate. `call!` raises on failure and returns a `Success` on success, so use `.value!` to unwrap it. Order responses are hashes with symbol keys.
 
 ```ruby
 result = CoralEsim::Orders::Show.new.call(order_id: order_id)
@@ -118,7 +118,13 @@ else
 end
 ```
 
-Order lookups retry transient failures up to three times. OAuth token requests retry once on transient failures. Avoid logging raw responses, credentials, or activation details.
+| Request | Automatic retries after the first attempt |
+|---|---|
+| OAuth token | Up to 1 |
+| Order lookup | Up to 3 |
+| Product search, order creation or cancellation | None |
+
+Retries cover transient transport failures and HTTP 429, 502, 503 and 504. The token and order requests have separate retry budgets. Avoid logging raw responses, credentials or activation details.
 
 ## Run the tests
 
