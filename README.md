@@ -1,6 +1,6 @@
 # Coral eSIM Client
 
-A Ruby client for the Coral eSIM partner API. Search plans by country, order eSIMs, check provisioning, cancel a specific eSIM, and verify webhook signatures. No Rails dependency.
+A Ruby client for the [Coral eSIM](https://coral-esim.com/en) partner API. Search plans by country, order eSIMs, check provisioning, cancel a specific eSIM, and verify webhook signatures. No Rails dependency.
 
 ## Install and configure
 
